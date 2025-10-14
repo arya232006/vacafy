@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vacafy - Demo Mode</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // Mock API Service for Demo
+        class MockApiService {
+            constructor() {
+                this.token = localStorage.getItem('vacafy_token');
+            }
+
+            async request(endpoint, options = {}) {
+                // Simulate API delay
+                await new Promise(resolve => setTimeout(resolve, 500));
+                
+                console.log('Mock API call:', endpoint, options);
+                
+                // Mock responses
+                if (endpoint === '/users/login') {
+                    const mockToken = 'mock_jwt_token_' + Date.now();
+                    this.token = mockToken;
+                    localStorage.setItem('vacafy_token', mockToken);
+                    return { access_token: mockToken, token_type: 'bearer' };
+                }
+                
+                if (endpoint === '/users/register') {
+                    return { message: 'Registration successful' };
+                }
+                
+                if (endpoint === '/trips/') {
+                    if (options.method === 'POST') {
+                        const newTrip = JSON.parse(options.body);
+                        return { id: Date.now(), ...newTrip, message: 'Trip created successfully' };
+                    }
+                    return [
+                        { id: 1, name: 'Paris Adventure', destination: 'Paris, France', startDate: '2024-03-15', endDate: '2024-03-20', description: 'Romantic getaway to the city of lights' },
+                        { id: 2, name: 'Tokyo Explorer', destination: 'Tokyo, Japan', startDate: '2024-04-22', endDate: '2024-04-28', description: 'Cultural immersion in modern Japan' },
+                        { id: 3, name: 'Bali Retreat', destination: 'Bali, Indonesia', startDate: '2024-05-10', endDate: '2024-05-17', description: 'Relaxing beach vacation' }
+                    ];
+                }
+                
+                if (endpoint === '/trips/recommended') {
+                    return [
+                        { id: 1, name: 'Santorini, Greece', description: 'Perfect for romantic getaways', image: '🇬🇷' },
+                        { id: 2, name: 'Kyoto, Japan', description: 'Rich culture and beautiful temples', image: '🇯🇵' },
+                        { id: 3, name: 'Iceland', description: 'Northern lights and natural wonders', image: '🇮🇸' }
+                    ];
+                }
+                
+                if (endpoint.startsWith('/reviews/')) {
+                    if (options.method === 'POST') {
+                        const newReview = JSON.parse(options.body);
+                        return { ...newReview, createdAt: new Date().toISOString() };
+                    }
+                    return [
+                        { rating: 5, comment: 'Amazing trip! Highly recommended.', createdAt: '2024-03-20T10:30:00Z' },
+                        { rating: 4, comment: 'Great experience, would go again.', createdAt: '2024-03-18T15:20:00Z' }
+                    ];
+                }
+                
+                if (endpoint === '/booking/ping') {
+                    return { stripeAvailable: true, amadeusAvailable: false };
+                }
+                
+                if (endpoint.startsWith('/booking/flights')) {
+                    return [
+                        { id: 1, airline: 'Air France', price: 450, duration: '8h 30m', departure: '10:00', arrival: '18:30' },
+                        { id: 2, airline: 'Lufthansa', price: 520, duration: '9h 15m', departure: '14:20', arrival: '23:35' },
+                        { id: 3, airline: 'Emirates', price: 380, duration: '7h 45m', departure: '06:30', arrival: '14:15' }
+                    ];
+                }
+                
+                if (endpoint === '/booking/create-payment-intent') {
+                    const payment = JSON.parse(options.body);
+                    return { 
+                        client_secret: 'mock_payment_intent_' + Date.now(),
+                        amount: payment.amount 
+                    };
+                }
+                
+                throw new Error('Mock endpoint not implemented: ' + endpoint);
+            }
+
+            // Auth methods
+            async login(username, password) {
+                return this.request('/users/login', {
+                    method: 'POST',
+                    body: JSON.stringify({ username, password })
+                });
+            }
+
+            async register(username, email, password) {
+                return this.request('/users/register', {
+                    method: 'POST',
+                    body: JSON.stringify({ username, email, password })
+                });
+            }
+
+            logout() {
+                this.token = null;
+                localStorage.removeItem('vacafy_token');
+            }
+
+            // Trip methods
+            async getTrips() {
+                return this.request('/trips/');
+            }
+
+            async createTrip(tripData) {
+                return this.request('/trips/', {
+                    method: 'POST',
+                    body: JSON.stringify(tripData)
+                });
+            }
+
+            async getRecommendations() {
+                return this.request('/trips/recommended');
+            }
+
+            // Review methods
+            async getReviews(tripId) {
+                return this.request(`/reviews/${tripId}`);
+            }
+
+            async createReview(reviewData) {
+                return this.request('/reviews/', {
+                    method: 'POST',
+                    body: JSON.stringify(reviewData)
+                });
+            }
+
+            // Booking methods
+            async searchFlights(origin, destination, date, adults = 1) {
+                return this.request(`/booking/flights?origin=${origin}&destination=${destination}&date=${date}&adults=${adults}`);
+            }
+
+            async createPaymentIntent(amount, currency = 'usd', description = '') {
+                return this.request('/booking/create-payment-intent', {
+                    method: 'POST',
+                    body: JSON.stringify({ amount, currency, description })
+                });
+            }
+
+            async getBookingStatus() {
+                return this.request('/booking/ping');
+            }
+        }
+
+        const api = new MockApiService();
+
+        // Utility function
+        const cn = (...classes) => classes.filter(Boolean).join(' ');
+
+        // Typography Component
+        const Typography = ({ children, variant = 'body', className }) => {
+            const variantStyles = {
+                h1: 'text-3xl font-bold text-gray-900',
+                h2: 'text-2xl font-bold text-gray-900', 
+                h3: 'text-xl font-semibold text-gray-900',
+                h4: 'text-lg font-semibold text-gray-900',
+                body: 'text-base text-gray-700',
+                caption: 'text-sm text-gray-500',
+                small: 'text-xs text-gray-500'
+            };
+            
+            const baseStyles = variantStyles[variant];
+            
+            switch (variant) {
+                case 'h1':
+                    return React.createElement('h1', { className: cn(baseStyles, className) }, children);
+                case 'h2':
+                    return React.createElement('h2', { className: cn(baseStyles, className) }, children);
+                case 'h3':
+                    return React.createElement('h3', { className: cn(baseStyles, className) }, children);
+                case 'h4':
+                    return React.createElement('h4', { className: cn(baseStyles, className) }, children);
+                case 'small':
+                    return React.createElement('span', { className: cn(baseStyles, className) }, children);
+                default:
+                    return React.createElement('p', { className: cn(baseStyles, className) }, children);
+            }
+        };
+
+        // Button Component
+        const Button = ({ 
+            children, 
+            onClick, 
+            variant = 'primary', 
+            size = 'md', 
+            disabled = false, 
+            loading = false, 
+            className,
+            type = 'button'
+        }) => {
+            const variantStyles = {
+                primary: 'bg-blue-600 hover:bg-blue-700 text-white',
+                secondary: 'bg-orange-500 hover:bg-orange-600 text-white', 
+                outline: 'bg-transparent border border-blue-600 text-blue-600 hover:bg-blue-50',
+                ai: 'bg-purple-500 hover:bg-purple-600 text-white',
+                ghost: 'bg-transparent text-gray-700 hover:bg-gray-100',
+                danger: 'bg-red-500 hover:bg-red-600 text-white'
+            };
+
+            const sizeStyles = {
+                sm: 'px-3 py-2 text-sm',
+                md: 'px-4 py-3 text-base', 
+                lg: 'px-6 py-4 text-lg'
+            };
+
+            const baseStyles = 'inline-flex items-center justify-center rounded-lg font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500';
+            const variantStyle = variantStyles[variant];
+            const sizeStyle = sizeStyles[size];
+            const disabledStyle = (disabled || loading) ? 'opacity-50 cursor-not-allowed' : '';
+
+            return (
+                <button
+                    type={type}
+                    className={cn(baseStyles, variantStyle, sizeStyle, disabledStyle, className)}
+                    onClick={onClick}
+                    disabled={disabled || loading}
+                >
+                    {loading ? (
+                        <>
+                            <svg className="animate-spin -ml-1 mr-2 h-4 w-4" fill="none" viewBox="0 0 24 24">
+                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/>
+                            </svg>
+                            Loading...
+                        </>
+                    ) : children}
+                </button>
+            );
+        };
+
+        // Card Component
+        const Card = ({ children, variant = 'default', onClick, className }) => {
+            const variantStyles = {
+                default: 'bg-white border border-gray-200',
+                ai: 'bg-purple-50 border border-purple-200',
+                attraction: 'bg-white shadow-lg border border-gray-100',
+                elevated: 'bg-white shadow-md border border-gray-100'
+            };
+
+            const baseStyles = 'rounded-xl p-4 mb-4';
+            const variantStyle = variantStyles[variant];
+            const interactiveStyles = onClick ? 'cursor-pointer hover:shadow-lg transition-shadow duration-200' : '';
+
+            return (
+                <div
+                    className={cn(baseStyles, variantStyle, interactiveStyles, className)}
+                    onClick={onClick}
+                >
+                    {children}
+                </div>
+            );
+        };
+
+        // Demo Notice Component
+        const DemoNotice = () => (
+            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6">
+                <div className="flex items-center">
+                    <div className="text-yellow-400 text-xl mr-3">⚠️</div>
+                    <div>
+                        <Typography variant="h4" className="text-yellow-800 mb-1">Demo Mode</Typography>
+                        <Typography variant="caption" className="text-yellow-700">
+                            Using mock data since backend is not connected. All features are functional with simulated responses.
+                        </Typography>
+                    </div>
+                </div>
+            </div>
+        );
+
+        // Include all the other components from the previous version...
+        // [TripCreator, FlightSearch, TripList, etc. - same as before]
+
+        // Simplified Dashboard for Demo
+        const SimpleDashboard = ({ onLogout, trips, onTripCreated, onRefresh }) => (
+            <div>
+                <Typography variant="h1" className="mb-6">Welcome to Vacafy! ✈️</Typography>
+                
+                <DemoNotice />
+                
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <Card variant="elevated">
+                        <Typography variant="h3" className="text-2xl text-blue-600">{trips.length}</Typography>
+                        <Typography variant="caption">Your Trips</Typography>
+                    </Card>
+                    
+                    <Card variant="ai" onClick={() => alert('AI feature coming soon!')}>
+                        <Typography variant="h3" className="text-purple-800">🤖 AI Ready</Typography>
+                        <Typography variant="caption">Smart recommendations</Typography>
+                    </Card>
+                    
+                    <Card variant="attraction" onClick={() => alert('Explore feature coming soon!')}>
+                        <Typography variant="h3">🌍 Explore World</Typography>
+                        <Typography variant="caption">Discover new places</Typography>
+                    </Card>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <Card variant="default">
+                        <Typography variant="h3" className="mb-4">🗺️ Plan Your Next Trip</Typography>
+                        <Typography variant="body" className="mb-4">
+                            Create detailed itineraries for your dream destinations.
+                        </Typography>
+                        <Button onClick={() => alert('Trip planning feature activated!')}>
+                            Start Planning
+                        </Button>
+                    </Card>
+
+                    <Card variant="default">
+                        <Typography variant="h3" className="mb-4">✈️ Book Flights & Hotels</Typography>
+                        <Typography variant="body" className="mb-4">
+                            Find the best deals on flights and accommodations.
+                        </Typography>
+                        <Button variant="secondary" onClick={() => alert('Booking feature activated!')}>
+                            Find Deals
+                        </Button>
+                    </Card>
+                </div>
+
+                <Card variant="ai" className="mt-6">
+                    <Typography variant="h3" className="mb-4 text-purple-800">🤖 AI Travel Assistant</Typography>
+                    <Typography variant="body" className="mb-4 text-purple-700">
+                        Get personalized recommendations based on your travel preferences and history.
+                    </Typography>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <Button variant="ai" size="sm" onClick={() => alert('Recommendations: Santorini, Kyoto, Iceland')}>
+                            Get Recommendations
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => alert('Weather: Sunny, 25°C')}>
+                            Check Weather
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => alert('Budget: $1200 recommended')}>
+                            Budget Planner
+                        </Button>
+                    </div>
+                </Card>
+            </div>
+        );
+
+        // Auth Screen Component
+        const AuthScreen = ({ onLogin }) => {
+            const [email, setEmail] = React.useState('');
+            const [password, setPassword] = React.useState('');
+            const [loading, setLoading] = React.useState(false);
+            const [isSignUp, setIsSignUp] = React.useState(false);
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                
+                if (!email.trim() || !password.trim()) {
+                    alert('Please enter both email and password');
+                    return;
+                }
+
+                setLoading(true);
+                
+                try {
+                    if (isSignUp) {
+                        await api.register(email, email, password);
+                        alert('Registration successful! Please sign in.');
+                        setIsSignUp(false);
+                    } else {
+                        await onLogin(email, password);
+                    }
+                } catch (error) {
+                    alert((isSignUp ? 'Registration' : 'Login') + ' completed! (Demo mode)');
+                    if (!isSignUp) {
+                        await onLogin(email, password); // Force success in demo
+                    }
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 flex items-center justify-center p-4">
+                    <div className="w-full max-w-md">
+                        <Card variant="elevated" className="backdrop-blur-sm bg-white/80">
+                            <div className="text-center mb-8">
+                                <Typography variant="h1" className="mb-2 bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+                                    Vacafy
+                                </Typography>
+                                <Typography variant="body" className="text-gray-600">
+                                    {isSignUp ? 'Create your account' : 'Welcome back'}
+                                </Typography>
+                                <Typography variant="caption" className="text-yellow-600 mt-2 block">
+                                    Demo Mode - Any credentials will work!
+                                </Typography>
+                            </div>
+
+                            <form onSubmit={handleSubmit} className="space-y-6">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                                    <input
+                                        type="email"
+                                        value={email}
+                                        onChange={(e) => setEmail(e.target.value)}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                                        placeholder="demo@vacafy.com"
+                                        required
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                                    <input
+                                        type="password"
+                                        value={password}
+                                        onChange={(e) => setPassword(e.target.value)}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                                        placeholder="demo123"
+                                        required
+                                    />
+                                </div>
+
+                                <Button type="submit" loading={loading} className="w-full">
+                                    {isSignUp ? 'Sign Up' : 'Sign In'}
+                                </Button>
+                            </form>
+
+                            <div className="mt-6 text-center">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsSignUp(!isSignUp)}
+                                    className="text-blue-600 hover:text-blue-500 text-sm font-medium"
+                                >
+                                    {isSignUp 
+                                        ? 'Already have an account? Sign in' 
+                                        : "Don't have an account? Sign up"}
+                                </button>
+                            </div>
+                        </Card>
+                    </div>
+                </div>
+            );
+        };
+
+        // Main App Component
+        const App = () => {
+            const [user, setUser] = React.useState(null);
+            const [trips, setTrips] = React.useState([]);
+            const [loading, setLoading] = React.useState(true);
+
+            React.useEffect(() => {
+                const token = localStorage.getItem('vacafy_token');
+                if (token) {
+                    setUser({ token });
+                    loadTrips();
+                } else {
+                    setLoading(false);
+                }
+            }, []);
+
+            const loadTrips = async () => {
+                try {
+                    const userTrips = await api.getTrips();
+                    setTrips(userTrips);
+                } catch (error) {
+                    console.error('Failed to load trips:', error);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const handleLogin = async (username, password) => {
+                try {
+                    const userData = await api.login(username, password);
+                    setUser(userData);
+                    loadTrips();
+                    return true;
+                } catch (error) {
+                    throw error;
+                }
+            };
+
+            const handleLogout = () => {
+                api.logout();
+                setUser(null);
+                setTrips([]);
+            };
+
+            const handleTripCreated = (newTrip) => {
+                setTrips(prev => [newTrip, ...prev]);
+            };
+
+            if (loading) {
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-50 flex items-center justify-center">
+                        <div className="text-center">
+                            <div className="text-6xl mb-4">✈️</div>
+                            <Typography variant="h2" className="mb-2">Loading Vacafy...</Typography>
+                            <Typography variant="body" className="text-gray-600">Preparing your travel experience</Typography>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (!user) {
+                return <AuthScreen onLogin={handleLogin} />;
+            }
+
+            return (
+                <div className="min-h-screen bg-gray-50">
+                    {/* Navigation */}
+                    <nav className="bg-white shadow-sm border-b">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="flex justify-between items-center h-16">
+                                <Typography variant="h2" className="bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+                                    Vacafy
+                                </Typography>
+                                <div className="flex items-center space-x-4">
+                                    <Typography variant="body" className="text-gray-600">
+                                        Demo User
+                                    </Typography>
+                                    <Button variant="ghost" size="sm" onClick={handleLogout}>
+                                        Logout
+                                    </Button>
+                                </div>
+                            </div>
+                        </div>
+                    </nav>
+
+                    {/* Main Content */}
+                    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                        <SimpleDashboard 
+                            onLogout={handleLogout}
+                            trips={trips}
+                            onTripCreated={handleTripCreated}
+                            onRefresh={loadTrips}
+                        />
+                    </main>
+                </div>
+            );
+        };
+
+        // Render the app
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>

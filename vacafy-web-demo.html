@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vacafy Web - Components Demo</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // Utility function
+        const cn = (...classes) => classes.filter(Boolean).join(' ');
+
+        // Typography Component
+        const Typography = ({ children, variant = 'body', className }) => {
+            const variantStyles = {
+                h1: 'text-3xl font-bold text-gray-900',
+                h2: 'text-2xl font-bold text-gray-900', 
+                h3: 'text-xl font-semibold text-gray-900',
+                h4: 'text-lg font-semibold text-gray-900',
+                body: 'text-base text-gray-700',
+                caption: 'text-sm text-gray-500',
+                small: 'text-xs text-gray-500'
+            };
+            
+            const baseStyles = variantStyles[variant];
+            
+            switch (variant) {
+                case 'h1':
+                    return React.createElement('h1', { className: cn(baseStyles, className) }, children);
+                case 'h2':
+                    return React.createElement('h2', { className: cn(baseStyles, className) }, children);
+                case 'h3':
+                    return React.createElement('h3', { className: cn(baseStyles, className) }, children);
+                case 'h4':
+                    return React.createElement('h4', { className: cn(baseStyles, className) }, children);
+                case 'small':
+                    return React.createElement('span', { className: cn(baseStyles, className) }, children);
+                default:
+                    return React.createElement('p', { className: cn(baseStyles, className) }, children);
+            }
+        };
+
+        // Button Component
+        const Button = ({ 
+            children, 
+            onClick, 
+            variant = 'primary', 
+            size = 'md', 
+            disabled = false, 
+            loading = false, 
+            className,
+            type = 'button'
+        }) => {
+            const variantStyles = {
+                primary: 'bg-blue-600 hover:bg-blue-700 text-white',
+                secondary: 'bg-orange-500 hover:bg-orange-600 text-white', 
+                outline: 'bg-transparent border border-blue-600 text-blue-600 hover:bg-blue-50',
+                ai: 'bg-purple-500 hover:bg-purple-600 text-white',
+                ghost: 'bg-transparent text-gray-700 hover:bg-gray-100'
+            };
+
+            const sizeStyles = {
+                sm: 'px-3 py-2 text-sm',
+                md: 'px-4 py-3 text-base', 
+                lg: 'px-6 py-4 text-lg'
+            };
+
+            const baseStyles = 'inline-flex items-center justify-center rounded-lg font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500';
+            const variantStyle = variantStyles[variant];
+            const sizeStyle = sizeStyles[size];
+            const disabledStyle = (disabled || loading) ? 'opacity-50 cursor-not-allowed' : '';
+
+            return (
+                <button
+                    type={type}
+                    className={cn(baseStyles, variantStyle, sizeStyle, disabledStyle, className)}
+                    onClick={onClick}
+                    disabled={disabled || loading}
+                >
+                    {loading ? 'Loading...' : children}
+                </button>
+            );
+        };
+
+        // Card Component
+        const Card = ({ children, variant = 'default', onClick, className }) => {
+            const variantStyles = {
+                default: 'bg-white border border-gray-200',
+                ai: 'bg-purple-50 border border-purple-200',
+                attraction: 'bg-white shadow-lg border border-gray-100',
+                elevated: 'bg-white shadow-md border border-gray-100'
+            };
+
+            const baseStyles = 'rounded-xl p-4 mb-4';
+            const variantStyle = variantStyles[variant];
+            const interactiveStyles = onClick ? 'cursor-pointer hover:shadow-lg transition-shadow duration-200' : '';
+
+            return (
+                <div
+                    className={cn(baseStyles, variantStyle, interactiveStyles, className)}
+                    onClick={onClick}
+                >
+                    {children}
+                </div>
+            );
+        };
+
+        // Auth Page Component
+        const AuthPage = () => {
+            const [email, setEmail] = React.useState('');
+            const [password, setPassword] = React.useState('');
+            const [loading, setLoading] = React.useState(false);
+            const [isSignUp, setIsSignUp] = React.useState(false);
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                
+                if (!email.trim() || !password.trim()) {
+                    alert('Please enter both email and password');
+                    return;
+                }
+
+                setLoading(true);
+                
+                try {
+                    const response = await fetch('http://localhost:8000/users/login', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            username: email,
+                            password: password,
+                        }),
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        console.log('Login successful:', data);
+                        alert('Login successful!');
+                    } else {
+                        throw new Error('Login failed');
+                    }
+                } catch (error) {
+                    console.error('Auth error:', error);
+                    alert(isSignUp ? 'Sign up failed' : 'Sign in failed');
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 flex items-center justify-center p-4">
+                    <div className="w-full max-w-md">
+                        <Card variant="elevated" className="backdrop-blur-sm bg-white/80">
+                            <div className="text-center mb-8">
+                                <Typography variant="h1" className="mb-2 bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+                                    Vacafy
+                                </Typography>
+                                <Typography variant="body" className="text-gray-600">
+                                    {isSignUp ? 'Create your account' : 'Welcome back'}
+                                </Typography>
+                            </div>
+
+                            <form onSubmit={handleSubmit} className="space-y-6">
+                                <div>
+                                    <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
+                                        Email
+                                    </label>
+                                    <input
+                                        id="email"
+                                        type="email"
+                                        value={email}
+                                        onChange={(e) => setEmail(e.target.value)}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                                        placeholder="Enter your email"
+                                        required
+                                    />
+                                </div>
+
+                                <div>
+                                    <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">
+                                        Password
+                                    </label>
+                                    <input
+                                        id="password"
+                                        type="password"
+                                        value={password}
+                                        onChange={(e) => setPassword(e.target.value)}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                                        placeholder="Enter your password"
+                                        required
+                                    />
+                                </div>
+
+                                <Button
+                                    type="submit"
+                                    loading={loading}
+                                    className="w-full"
+                                    variant="primary"
+                                >
+                                    {isSignUp ? 'Sign Up' : 'Sign In'}
+                                </Button>
+                            </form>
+
+                            <div className="mt-6 text-center">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsSignUp(!isSignUp)}
+                                    className="text-blue-600 hover:text-blue-500 text-sm font-medium"
+                                >
+                                    {isSignUp 
+                                        ? 'Already have an account? Sign in' 
+                                        : "Don't have an account? Sign up"}
+                                </button>
+                            </div>
+                        </Card>
+
+                        {/* Demo of other components */}
+                        <div className="mt-8 space-y-4">
+                            <Card variant="ai">
+                                <Typography variant="h3" className="mb-2">AI-Powered Features</Typography>
+                                <Typography variant="body" className="mb-4">Experience smart travel recommendations</Typography>
+                                <Button variant="ai" size="sm">Try AI Features</Button>
+                            </Card>
+
+                            <Card variant="attraction">
+                                <Typography variant="h4" className="mb-2">Popular Destinations</Typography>
+                                <Typography variant="caption">Discover amazing places around the world</Typography>
+                            </Card>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // Render the app
+        ReactDOM.render(<AuthPage />, document.getElementById('root'));
+    </script>
+</body>
+</html>

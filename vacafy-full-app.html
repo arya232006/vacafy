@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vacafy - Full Featured App</title>
+    <!-- Optional runtime config: create vacafy-web.config.js with window.__VACAFY_API_BASE__ = 'https://api.yourdomain.com'; -->
+    <script src="vacafy-web.config.js"></script>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // API Service
+        class ApiService {
+            constructor() {
+                // Prefer runtime-configured API base; fallback to localhost in dev
+                const configured = window.__VACAFY_API_BASE__ || localStorage.getItem('VACAFY_API_BASE');
+                const defaultDev = 'http://localhost:8000';
+                // If hosted on a domain and backend shared same origin, you could also use location.origin
+                this.baseURL = configured || (location.hostname === 'localhost' ? defaultDev : defaultDev);
+                this.token = localStorage.getItem('vacafy_token');
+            }
+
+            async request(endpoint, options = {}) {
+                const url = `${this.baseURL}${endpoint}`;
+                const config = {
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...(this.token && { Authorization: `Bearer ${this.token}` })
+                    },
+                    ...options
+                };
+
+                try {
+                    const response = await fetch(url, config);
+                    const data = await response.json();
+                    
+                    if (!response.ok) {
+                        throw new Error(data.detail || 'API request failed');
+                    }
+                    
+                    return data;
+                } catch (error) {
+                    console.error('API Error:', error);
+                    throw error;
+                }
+            }
+
+            // Auth endpoints
+            async login(username, password) { // backend expects {username, password}
+                const data = await this.request('/users/login', {
+                    method: 'POST',
+                    body: JSON.stringify({ username, password })
+                });
+                this.token = data.access_token;
+                localStorage.setItem('vacafy_token', this.token);
+                return data;
+            }
+
+            async register(username, email, password) { // backend expects {username, email, password}
+                return this.request('/users/register', {
+                    method: 'POST',
+                    body: JSON.stringify({ username, email, password })
+                });
+            }
+
+            logout() {
+                this.token = null;
+                localStorage.removeItem('vacafy_token');
+            }
+
+            // Trip endpoints
+            async getTrips() {
+                return this.request('/trips/');
+            }
+
+            async createTrip(tripData) {
+                return this.request('/trips/', {
+                    method: 'POST',
+                    body: JSON.stringify(tripData)
+                });
+            }
+
+            async getRecommendations() {
+                return this.request('/trips/recommended');
+            }
+
+            // Review endpoints
+            async getReviews(tripId) {
+                return this.request(`/reviews/${tripId}`);
+            }
+
+            async createReview(reviewData) {
+                return this.request('/reviews/', {
+                    method: 'POST',
+                    body: JSON.stringify(reviewData)
+                });
+            }
+
+            // Booking endpoints
+            async searchFlights(origin, destination, date, adults = 1) {
+                const params = new URLSearchParams({ origin, destination, date, adults });
+                return this.request(`/booking/flights?${params}`);
+            }
+
+            async searchHotels(city) {
+                const params = new URLSearchParams({ city });
+                return this.request(`/booking/hotels?${params}`);
+            }
+
+            async createPaymentIntent(amount, currency = 'usd', description = '') {
+                return this.request('/booking/create-payment-intent', {
+                    method: 'POST',
+                    body: JSON.stringify({ amount, currency, description })
+                });
+            }
+
+            async getBookingStatus() {
+                return this.request('/booking/ping');
+            }
+
+            async resolveCity(keyword) {
+                const params = new URLSearchParams({ q: keyword, limit: '5' });
+                return this.request(`/booking/resolve-city?${params.toString()}`);
+            }
+        }
+
+        const api = new ApiService();
+
+        // Utility function
+        const cn = (...classes) => classes.filter(Boolean).join(' ');
+
+        // Typography Component
+        const Typography = ({ children, variant = 'body', className }) => {
+            const variantStyles = {
+                h1: 'text-3xl font-bold text-gray-900',
+                h2: 'text-2xl font-bold text-gray-900', 
+                h3: 'text-xl font-semibold text-gray-900',
+                h4: 'text-lg font-semibold text-gray-900',
+                body: 'text-base text-gray-700',
+                caption: 'text-sm text-gray-500',
+                small: 'text-xs text-gray-500'
+            };
+            
+            const baseStyles = variantStyles[variant];
+            
+            switch (variant) {
+                case 'h1':
+                    return React.createElement('h1', { className: cn(baseStyles, className) }, children);
+                case 'h2':
+                    return React.createElement('h2', { className: cn(baseStyles, className) }, children);
+                case 'h3':
+                    return React.createElement('h3', { className: cn(baseStyles, className) }, children);
+                case 'h4':
+                    return React.createElement('h4', { className: cn(baseStyles, className) }, children);
+                case 'small':
+                    return React.createElement('span', { className: cn(baseStyles, className) }, children);
+                default:
+                    return React.createElement('p', { className: cn(baseStyles, className) }, children);
+            }
+        };
+
+        // Button Component
+        const Button = ({ 
+            children, 
+            onClick, 
+            variant = 'primary', 
+            size = 'md', 
+            disabled = false, 
+            loading = false, 
+            className,
+            type = 'button'
+        }) => {
+            const variantStyles = {
+                primary: 'bg-blue-600 hover:bg-blue-700 text-white',
+                secondary: 'bg-orange-500 hover:bg-orange-600 text-white', 
+                outline: 'bg-transparent border border-blue-600 text-blue-600 hover:bg-blue-50',
+                ai: 'bg-purple-500 hover:bg-purple-600 text-white',
+                ghost: 'bg-transparent text-gray-700 hover:bg-gray-100',
+                danger: 'bg-red-500 hover:bg-red-600 text-white'
+            };
+
+            const sizeStyles = {
+                sm: 'px-3 py-2 text-sm',
+                md: 'px-4 py-3 text-base', 
+                lg: 'px-6 py-4 text-lg'
+            };
+
+            const baseStyles = 'inline-flex items-center justify-center rounded-lg font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500';
+            const variantStyle = variantStyles[variant];
+            const sizeStyle = sizeStyles[size];
+            const disabledStyle = (disabled || loading) ? 'opacity-50 cursor-not-allowed' : '';
+
+            return (
+                <button
+                    type={type}
+                    className={cn(baseStyles, variantStyle, sizeStyle, disabledStyle, className)}
+                    onClick={onClick}
+                    disabled={disabled || loading}
+                >
+                    {loading ? (
+                        <>
+                            <svg className="animate-spin -ml-1 mr-2 h-4 w-4" fill="none" viewBox="0 0 24 24">
+                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/>
+                            </svg>
+                            Loading...
+                        </>
+                    ) : children}
+                </button>
+            );
+        };
+
+        // Card Component
+        const Card = ({ children, variant = 'default', onClick, className }) => {
+            const variantStyles = {
+                default: 'bg-white border border-gray-200',
+                ai: 'bg-purple-50 border border-purple-200',
+                attraction: 'bg-white shadow-lg border border-gray-100',
+                elevated: 'bg-white shadow-md border border-gray-100'
+            };
+
+            const baseStyles = 'rounded-xl p-4 mb-4';
+            const variantStyle = variantStyles[variant];
+            const interactiveStyles = onClick ? 'cursor-pointer hover:shadow-lg transition-shadow duration-200' : '';
+
+            return (
+                <div
+                    className={cn(baseStyles, variantStyle, interactiveStyles, className)}
+                    onClick={onClick}
+                >
+                    {children}
+                </div>
+            );
+        };
+
+        // Trip Creator Component (aligned with backend TripIn: destination, startDate, endDate, activities[])
+        const TripCreator = ({ onCreated }) => {
+            const [formData, setFormData] = React.useState({
+                destination: '',
+                startDate: '',
+                endDate: '',
+                activities: '' // comma separated input -> array
+            });
+            const [loading, setLoading] = React.useState(false);
+            const [isOpen, setIsOpen] = React.useState(false);
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setLoading(true);
+                try {
+                    const payload = {
+                        destination: formData.destination,
+                        startDate: formData.startDate,
+                        endDate: formData.endDate,
+                        activities: formData.activities
+                            .split(',')
+                            .map(a => a.trim())
+                            .filter(Boolean)
+                    };
+                    await api.createTrip(payload);
+                    alert('Trip created successfully!');
+                    setFormData({ destination: '', startDate: '', endDate: '', activities: '' });
+                    setIsOpen(false);
+                    // Reload trips from server so UI shows canonical data
+                    onCreated();
+                } catch (error) {
+                    alert('Failed to create trip: ' + error.message);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const update = (field, value) => setFormData(prev => ({ ...prev, [field]: value }));
+
+            if (!isOpen) {
+                return (
+                    <Button onClick={() => setIsOpen(true)} className="w-full mb-6">
+                        ✈️ Plan New Trip
+                    </Button>
+                );
+            }
+
+            return (
+                <Card variant="elevated" className="mb-6">
+                    <div className="flex justify-between items-center mb-4">
+                        <Typography variant="h3">Plan New Trip</Typography>
+                        <Button variant="ghost" size="sm" onClick={() => setIsOpen(false)}>
+                            ✕
+                        </Button>
+                    </div>
+                    <form onSubmit={handleSubmit} className="space-y-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">Destination</label>
+                                <input
+                                    type="text"
+                                    value={formData.destination}
+                                    onChange={(e) => update('destination', e.target.value)}
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                                    placeholder="Paris"
+                                    required
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">Activities (comma separated)</label>
+                                <input
+                                    type="text"
+                                    value={formData.activities}
+                                    onChange={(e) => update('activities', e.target.value)}
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                                    placeholder="museum, food tour"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">Start Date</label>
+                                <input
+                                    type="date"
+                                    value={formData.startDate}
+                                    onChange={(e) => update('startDate', e.target.value)}
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                                    required
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">End Date</label>
+                                <input
+                                    type="date"
+                                    value={formData.endDate}
+                                    onChange={(e) => update('endDate', e.target.value)}
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                                    required
+                                />
+                            </div>
+                        </div>
+                        <div className="flex space-x-3">
+                            <Button type="submit" loading={loading} className="flex-1">Create Trip</Button>
+                            <Button variant="outline" type="button" onClick={() => setIsOpen(false)}>Cancel</Button>
+                        </div>
+                    </form>
+                </Card>
+            );
+        };
+
+        // Flight Search Component
+        const FlightSearch = () => {
+            const [searchData, setSearchData] = React.useState({
+                origin: '',
+                destination: '',
+                date: '',
+                adults: 1
+            });
+            const [flights, setFlights] = React.useState([]);
+            const [loading, setLoading] = React.useState(false);
+            const [bookingStatus, setBookingStatus] = React.useState(null);
+            // Treat either payments endpoint key (stripeAvailable) or ping keys (stripeConfigured/razorpayConfigured) as ready
+            const paymentReady = bookingStatus
+                ? Boolean((bookingStatus.stripeAvailable ?? bookingStatus.stripeConfigured) || bookingStatus.razorpayConfigured)
+                : false;
+
+            // Autosuggest state for origin/destination
+            const [originOptions, setOriginOptions] = React.useState([]);
+            const [destOptions, setDestOptions] = React.useState([]);
+            const [showOrigin, setShowOrigin] = React.useState(false);
+            const [showDest, setShowDest] = React.useState(false);
+            const requiresResolve = (v) => {
+                const s = (v || '').trim();
+                return !(s.length === 3 && /^[A-Za-z]{3}$/i.test(s)) && s.length >= 2;
+            };
+
+            React.useEffect(() => {
+                const checkBookingStatus = async () => {
+                    try {
+                        const status = await api.getBookingStatus();
+                        setBookingStatus(status);
+                    } catch (error) {
+                        console.error('Failed to check booking status:', error);
+                    }
+                };
+                checkBookingStatus();
+            }, []);
+
+            // Debounced origin resolver
+            React.useEffect(() => {
+                let t;
+                const run = async () => {
+                    if (!requiresResolve(searchData.origin)) { setOriginOptions([]); return; }
+                    try {
+                        const res = await api.resolveCity(searchData.origin);
+                        setOriginOptions(res.results || []);
+                    } catch (e) {
+                        setOriginOptions([]);
+                    }
+                };
+                t = setTimeout(run, 300);
+                return () => clearTimeout(t);
+            }, [searchData.origin]);
+
+            // Debounced destination resolver
+            React.useEffect(() => {
+                let t;
+                const run = async () => {
+                    if (!requiresResolve(searchData.destination)) { setDestOptions([]); return; }
+                    try {
+                        const res = await api.resolveCity(searchData.destination);
+                        setDestOptions(res.results || []);
+                    } catch (e) {
+                        setDestOptions([]);
+                    }
+                };
+                t = setTimeout(run, 300);
+                return () => clearTimeout(t);
+            }, [searchData.destination]);
+
+            const handleSearch = async (e) => {
+                e.preventDefault();
+                setLoading(true);
+
+                try {
+                    // Ensure we have IATA 3-letter codes; resolve names if needed
+                    const normalize = async (value) => {
+                        const v = (value || '').trim();
+                        if (v.length === 3 && /^[A-Za-z]{3}$/.test(v)) return v.toUpperCase();
+                        const res = await api.resolveCity(v);
+                        const first = (res && res.results && res.results[0]) || null;
+                        if (first && first.code) return first.code.toUpperCase();
+                        throw new Error(`Could not resolve city: ${v}. Please enter a 3-letter IATA code like NYC, LON, PAR.`);
+                    };
+
+                    const originCode = await normalize(searchData.origin);
+                    const destinationCode = await normalize(searchData.destination);
+
+                    const results = await api.searchFlights(
+                        originCode,
+                        destinationCode,
+                        searchData.date,
+                        searchData.adults
+                    );
+                    // Amadeus returns an object with data[] and dictionaries
+                    const offers = Array.isArray(results) ? results : (results && results.data) ? results.data : [];
+                    const carriers = results && results.dictionaries && results.dictionaries.carriers ? results.dictionaries.carriers : {};
+
+                    const fmtDur = (iso) => {
+                        if (!iso || !iso.startsWith('PT')) return iso || '';
+                        // crude ISO8601 duration formatter (PT#H#M)
+                        const h = (iso.match(/(\d+)H/) || [])[1];
+                        const m = (iso.match(/(\d+)M/) || [])[1];
+                        return `${h ? h + 'h ' : ''}${m ? m + 'm' : ''}`.trim();
+                    };
+
+                    const simple = offers.map((o) => {
+                        const it = (o.itineraries || [])[0] || {};
+                        const segs = it.segments || [];
+                        const first = segs[0] || {};
+                        const last = segs[segs.length - 1] || {};
+                        const code = first.carrierCode || (o.validatingAirlineCodes || [])[0];
+                        const airlineName = (code && carriers[code]) || code || 'Airline';
+                        const price = parseFloat(o.price && o.price.total ? o.price.total : '0');
+                        return {
+                            id: o.id || `${first.departure?.iataCode || ''}-${last.arrival?.iataCode || ''}-${o.price?.total || ''}`,
+                            airline: airlineName,
+                            price: isNaN(price) ? 0 : Math.round(price),
+                            currency: (o.price && o.price.currency) || 'USD',
+                            duration: fmtDur(it.duration),
+                            departure: first && first.departure && first.departure.at ? new Date(first.departure.at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : '--',
+                            arrival: last && last.arrival && last.arrival.at ? new Date(last.arrival.at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : '--',
+                        };
+                    });
+
+                    setFlights(simple);
+                } catch (error) {
+                    alert('Failed to search flights: ' + error.message);
+                    // Mock data for demo
+                    setFlights([
+                        { id: 1, airline: 'Air France', price: 450, duration: '8h 30m', departure: '10:00', arrival: '18:30' },
+                        { id: 2, airline: 'Lufthansa', price: 520, duration: '9h 15m', departure: '14:20', arrival: '23:35' },
+                        { id: 3, airline: 'Emirates', price: 380, duration: '7h 45m', departure: '06:30', arrival: '14:15' }
+                    ]);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const handleBookFlight = async (flight) => {
+                try {
+                    const paymentIntent = await api.createPaymentIntent(
+                        flight.price * 100, // Convert to cents
+                        'usd',
+                        `Flight booking: ${flight.airline}`
+                    );
+                    alert(`Payment intent created! Amount: $${flight.price}`);
+                    console.log('Payment intent:', paymentIntent);
+                } catch (error) {
+                    alert('Booking failed: ' + error.message);
+                }
+            };
+
+            return (
+                <Card variant="elevated">
+                    <Typography variant="h3" className="mb-4">✈️ Flight Search</Typography>
+                    
+                    {bookingStatus && (
+                        <div className={`p-3 rounded-lg mb-4 ${paymentReady ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
+                            <Typography variant="caption">
+                                Booking Status: {paymentReady ? 'Payment Ready' : 'Demo Mode'}
+                            </Typography>
+                        </div>
+                    )}
+
+                    <form onSubmit={handleSearch} className="space-y-4 mb-6">
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                            <div className="relative">
+                                <label className="block text-sm font-medium text-gray-700 mb-1">From</label>
+                                <input
+                                    type="text"
+                                    value={searchData.origin}
+                                    onFocus={() => setShowOrigin(true)}
+                                    onBlur={() => setTimeout(() => setShowOrigin(false), 150)}
+                                    onChange={(e) => setSearchData(prev => ({ ...prev, origin: e.target.value }))}
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                                    placeholder="NYC or Berlin"
+                                    required
+                                />
+                                {showOrigin && originOptions.length > 0 && (
+                                    <div className="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow">
+                                        {originOptions.map((opt, idx) => (
+                                            <button
+                                                type="button"
+                                                key={idx}
+                                                className="w-full text-left px-3 py-2 hover:bg-gray-50"
+                                                onMouseDown={(e) => e.preventDefault()}
+                                                onClick={() => { setSearchData(prev => ({ ...prev, origin: opt.code })); setShowOrigin(false); }}
+                                            >
+                                                <span className="font-semibold">{opt.code}</span> — {opt.name} {opt.country ? `(${opt.country})` : ''}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                                <Typography variant="caption" className="text-gray-500">Type city or IATA (e.g., NYC, LON, DEL). Names will auto-resolve.</Typography>
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">To</label>
+                                <div className="relative">
+                                    <input
+                                        type="text"
+                                        value={searchData.destination}
+                                        onFocus={() => setShowDest(true)}
+                                        onBlur={() => setTimeout(() => setShowDest(false), 150)}
+                                        onChange={(e) => setSearchData(prev => ({ ...prev, destination: e.target.value }))}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                                        placeholder="PAR or San Francisco"
+                                        required
+                                    />
+                                    {showDest && destOptions.length > 0 && (
+                                        <div className="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow">
+                                            {destOptions.map((opt, idx) => (
+                                                <button
+                                                    type="button"
+                                                    key={idx}
+                                                    className="w-full text-left px-3 py-2 hover:bg-gray-50"
+                                                    onMouseDown={(e) => e.preventDefault()}
+                                                    onClick={() => { setSearchData(prev => ({ ...prev, destination: opt.code })); setShowDest(false); }}
+                                                >
+                                                    <span className="font-semibold">{opt.code}</span> — {opt.name} {opt.country ? `(${opt.country})` : ''}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                                <Typography variant="caption" className="text-gray-500">Type city or IATA (e.g., PAR, SFO, BER). Names will auto-resolve.</Typography>
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">Date</label>
+                                <input
+                                    type="date"
+                                    value={searchData.date}
+                                    onChange={(e) => setSearchData(prev => ({ ...prev, date: e.target.value }))}
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                                    required
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">Adults</label>
+                                <select
+                                    value={searchData.adults}
+                                    onChange={(e) => setSearchData(prev => ({ ...prev, adults: parseInt(e.target.value) }))}
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                                >
+                                    {[1, 2, 3, 4, 5, 6].map(n => (
+                                        <option key={n} value={n}>{n} Adult{n > 1 ? 's' : ''}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+                        <Button type="submit" loading={loading}>
+                            Search Flights
+                        </Button>
+                    </form>
+
+                    {flights.length > 0 ? (
+                        <div>
+                            <Typography variant="h4" className="mb-4">Available Flights</Typography>
+                            <div className="space-y-3">
+                                {flights.map(flight => (
+                                    <div key={flight.id} className="border border-gray-200 rounded-lg p-4 flex justify-between items-center">
+                                        <div>
+                                            <Typography variant="h4">{flight.airline}</Typography>
+                                            <Typography variant="caption">
+                                                {flight.departure} - {flight.arrival} ({flight.duration})
+                                            </Typography>
+                                        </div>
+                                        <div className="text-right">
+                                            <Typography variant="h3" className="text-blue-600">{flight.currency || 'USD'} ${flight.price}</Typography>
+                                            <Button 
+                                                size="sm" 
+                                                onClick={() => handleBookFlight(flight)}
+                                                className="mt-2"
+                                            >
+                                                Book Now
+                                            </Button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    ) : (
+                        <Typography variant="caption" className="text-gray-500">No flights found for your selection. Try another date or nearby city.</Typography>
+                    )}
+                </Card>
+            );
+        };
+
+        // Trip List Component
+    const TripList = ({ trips, onRefresh }) => {
+            const [selectedTrip, setSelectedTrip] = React.useState(null);
+            const [reviews, setReviews] = React.useState([]);
+            const [newReview, setNewReview] = React.useState({ rating: 5, comment: '' });
+            const [reviewLoading, setReviewLoading] = React.useState(false);
+
+            const loadReviews = async (tripId) => {
+                try {
+                    const tripReviews = await api.getReviews(tripId);
+                    setReviews(tripReviews);
+                } catch (error) {
+                    console.error('Failed to load reviews:', error);
+                    setReviews([]);
+                }
+            };
+
+            const handleTripClick = (trip) => {
+                setSelectedTrip(trip);
+                loadReviews(trip._id || trip.id);
+            };
+
+            const submitReview = async (e) => {
+                e.preventDefault();
+                if (!selectedTrip) return;
+
+                setReviewLoading(true);
+                try {
+                    const review = await api.createReview({
+                        tripId: selectedTrip._id || selectedTrip.id,
+                        rating: newReview.rating,
+                        comment: newReview.comment
+                    });
+                    // backend returns only id/message; reload full list
+                    await loadReviews(selectedTrip._id || selectedTrip.id);
+                    setNewReview({ rating: 5, comment: '' });
+                    alert('Review submitted successfully!');
+                } catch (error) {
+                    alert('Failed to submit review: ' + error.message);
+                } finally {
+                    setReviewLoading(false);
+                }
+            };
+
+            return (
+                <div>
+                    <div className="flex justify-between items-center mb-6">
+                        <Typography variant="h2">Your Trips</Typography>
+                        <Button variant="outline" size="sm" onClick={onRefresh}>
+                            🔄 Refresh
+                        </Button>
+                    </div>
+
+                    {trips.length === 0 ? (
+                        <Card variant="default">
+                            <div className="text-center py-8">
+                                <Typography variant="body" className="text-gray-500">
+                                    No trips yet. Create your first trip above!
+                                </Typography>
+                            </div>
+                        </Card>
+                    ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            {trips.map(trip => (
+                                <Card
+                                    key={trip._id || trip.id}
+                                    variant="attraction"
+                                    onClick={() => handleTripClick(trip)}
+                                >
+                                    <Typography variant="h4" className="mb-2">{trip.destination}</Typography>
+                                    {trip.startDate && trip.endDate && (
+                                        <Typography variant="caption" className="text-gray-500">
+                                            {trip.startDate} - {trip.endDate}
+                                        </Typography>
+                                    )}
+                                    {Array.isArray(trip.activities) && trip.activities.length > 0 && (
+                                        <Typography variant="caption" className="mt-2 block">
+                                            Activities: {trip.activities.join(', ')}
+                                        </Typography>
+                                    )}
+                                </Card>
+                            ))}
+                        </div>
+                    )}
+
+                    {/* Trip Details Modal */}
+                    {selectedTrip && (
+                        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+                            <div className="bg-white rounded-xl max-w-2xl w-full max-h-90vh overflow-y-auto">
+                                <div className="p-6">
+                                    <div className="flex justify-between items-start mb-4">
+                                        <div>
+                                            <Typography variant="h2">{selectedTrip.destination}</Typography>
+                                            {Array.isArray(selectedTrip.activities) && selectedTrip.activities.length > 0 && (
+                                                <Typography variant="body" className="text-gray-600">🧭 {selectedTrip.activities.join(', ')}</Typography>
+                                            )}
+                                        </div>
+                                        <Button variant="ghost" size="sm" onClick={() => setSelectedTrip(null)}>
+                                            ✕
+                                        </Button>
+                                    </div>
+
+                                    <Typography variant="caption" className="mb-6 text-gray-500">
+                                        Trip dates: {selectedTrip.startDate} → {selectedTrip.endDate}
+                                    </Typography>
+
+                                    {/* Add Review Form */}
+                                    <div className="mb-6">
+                                        <Typography variant="h3" className="mb-3">Add Review</Typography>
+                                        <form onSubmit={submitReview} className="space-y-4">
+                                            <div>
+                                                <label className="block text-sm font-medium text-gray-700 mb-1">Rating</label>
+                                                <select
+                                                    value={newReview.rating}
+                                                    onChange={(e) => setNewReview(prev => ({ ...prev, rating: parseInt(e.target.value) }))}
+                                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                                                >
+                                                    {[5, 4, 3, 2, 1].map(rating => (
+                                                        <option key={rating} value={rating}>
+                                                            {rating} Star{rating > 1 ? 's' : ''}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className="block text-sm font-medium text-gray-700 mb-1">Comment</label>
+                                                <textarea
+                                                    value={newReview.comment}
+                                                    onChange={(e) => setNewReview(prev => ({ ...prev, comment: e.target.value }))}
+                                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                                                    rows="3"
+                                                    placeholder="Share your experience..."
+                                                    required
+                                                />
+                                            </div>
+                                            <Button type="submit" loading={reviewLoading} size="sm">
+                                                Submit Review
+                                            </Button>
+                                        </form>
+                                    </div>
+
+                                    {/* Reviews */}
+                                    <div>
+                                        <Typography variant="h3" className="mb-3">
+                                            Reviews ({reviews.length})
+                                        </Typography>
+                                        {reviews.length === 0 ? (
+                                            <Typography variant="body" className="text-gray-500">
+                                                No reviews yet. Be the first to review!
+                                            </Typography>
+                                        ) : (
+                                            <div className="space-y-4">
+                                                {reviews.map((review, index) => (
+                                                    <div key={index} className="border-l-4 border-blue-200 pl-4">
+                                                        <div className="flex items-center mb-1">
+                                                            <div className="text-yellow-400">
+                                                                {'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}
+                                                            </div>
+                                                            <Typography variant="caption" className="ml-2">
+                                                                {review.createdAt ? new Date(review.createdAt).toLocaleDateString() : 'Recently'}
+                                                            </Typography>
+                                                        </div>
+                                                        <Typography variant="body">{review.comment}</Typography>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        // Main App Component
+        const App = () => {
+            const [user, setUser] = React.useState(null);
+            const [activeTab, setActiveTab] = React.useState('dashboard');
+            const [trips, setTrips] = React.useState([]);
+            const [loading, setLoading] = React.useState(true);
+
+            React.useEffect(() => {
+                const token = localStorage.getItem('vacafy_token');
+                if (token) {
+                    setUser({ token });
+                    loadTrips();
+                } else {
+                    setLoading(false);
+                }
+            }, []);
+
+            const loadTrips = async () => {
+                try {
+                    const userTrips = await api.getTrips();
+                    setTrips(userTrips);
+                } catch (error) {
+                    console.error('Failed to load trips:', error);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const handleLogin = async (username, password) => {
+                try {
+                    const userData = await api.login(username, password);
+                    setUser(userData);
+                    loadTrips();
+                    return true;
+                } catch (error) {
+                    throw error;
+                }
+            };
+
+            const handleLogout = () => {
+                api.logout();
+                setUser(null);
+                setTrips([]);
+                setActiveTab('dashboard');
+            };
+
+            const refreshTrips = () => {
+                loadTrips();
+            };
+
+            if (loading) {
+                return (
+                    <div className="min-h-screen flex items-center justify-center">
+                        <Typography variant="h2">Loading Vacafy...</Typography>
+                    </div>
+                );
+            }
+
+            if (!user) {
+                return <AuthScreen onLogin={handleLogin} />;
+            }
+
+            return (
+                <div className="min-h-screen bg-gray-50">
+                    {/* Navigation */}
+                    <nav className="bg-white shadow-sm border-b">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="flex justify-between items-center h-16">
+                                <Typography variant="h2" className="bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+                                    Vacafy
+                                </Typography>
+                                <div className="flex items-center space-x-4">
+                                    <Button 
+                                        variant={activeTab === 'dashboard' ? 'primary' : 'ghost'} 
+                                        size="sm"
+                                        onClick={() => setActiveTab('dashboard')}
+                                    >
+                                        🏠 Dashboard
+                                    </Button>
+                                    <Button 
+                                        variant={activeTab === 'trips' ? 'primary' : 'ghost'} 
+                                        size="sm"
+                                        onClick={() => setActiveTab('trips')}
+                                    >
+                                        ✈️ My Trips
+                                    </Button>
+                                    <Button 
+                                        variant={activeTab === 'booking' ? 'primary' : 'ghost'} 
+                                        size="sm"
+                                        onClick={() => setActiveTab('booking')}
+                                    >
+                                        🎫 Booking
+                                    </Button>
+                                    <Button variant="ghost" size="sm" onClick={handleLogout}>
+                                        Logout
+                                    </Button>
+                                </div>
+                            </div>
+                        </div>
+                    </nav>
+
+                    {/* Main Content */}
+                    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                        {activeTab === 'dashboard' && (
+                            <div>
+                                <Typography variant="h1" className="mb-6">Dashboard</Typography>
+                                <TripCreator onCreated={refreshTrips} />
+                                
+                                {/* Quick Stats */}
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                                    <Card variant="elevated">
+                                        <Typography variant="h3" className="text-2xl">{trips.length}</Typography>
+                                        <Typography variant="caption">Total Trips</Typography>
+                                    </Card>
+                                    <Card variant="ai">
+                                        <Typography variant="h3" className="text-purple-800">🤖 AI Ready</Typography>
+                                        <Typography variant="caption">Smart recommendations</Typography>
+                                    </Card>
+                                    <Card variant="attraction">
+                                        <Typography variant="h3">🌍 Explore</Typography>
+                                        <Typography variant="caption">Discover new places</Typography>
+                                    </Card>
+                                </div>
+                            </div>
+                        )}
+
+                        {activeTab === 'trips' && (
+                            <TripList trips={trips} onRefresh={loadTrips} />
+                        )}
+
+                        {activeTab === 'booking' && (
+                            <div>
+                                <Typography variant="h1" className="mb-6">Book Your Journey</Typography>
+                                <FlightSearch />
+                            </div>
+                        )}
+                    </main>
+                </div>
+            );
+        };
+
+        // Auth Screen Component
+        const AuthScreen = ({ onLogin }) => {
+            const [username, setUsername] = React.useState('');
+            const [email, setEmail] = React.useState(''); // only for sign up
+            const [password, setPassword] = React.useState('');
+            const [loading, setLoading] = React.useState(false);
+            const [isSignUp, setIsSignUp] = React.useState(false);
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                if (!username.trim() || !password.trim() || (isSignUp && !email.trim())) {
+                    alert('Please fill all required fields');
+                    return;
+                }
+                setLoading(true);
+                try {
+                    if (isSignUp) {
+                        await api.register(username, email, password);
+                        alert('Registration successful! Please sign in now.');
+                        setIsSignUp(false);
+                        setPassword('');
+                    } else {
+                        await onLogin(username, password);
+                    }
+                } catch (error) {
+                    alert((isSignUp ? 'Registration' : 'Login') + ' failed: ' + error.message);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 flex items-center justify-center p-4">
+                    <div className="w-full max-w-md">
+                        <Card variant="elevated" className="backdrop-blur-sm bg-white/80">
+                            <div className="text-center mb-8">
+                                <Typography variant="h1" className="mb-2 bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+                                    Vacafy
+                                </Typography>
+                                <Typography variant="body" className="text-gray-600">
+                                    {isSignUp ? 'Create your account' : 'Welcome back'}
+                                </Typography>
+                            </div>
+
+                            <form onSubmit={handleSubmit} className="space-y-6">
+                                <div className="space-y-4">
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-1">Username</label>
+                                        <input
+                                            type="text"
+                                            value={username}
+                                            onChange={(e) => setUsername(e.target.value)}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                                            placeholder="yourusername"
+                                            required
+                                        />
+                                    </div>
+                                    {isSignUp && (
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                                            <input
+                                                type="email"
+                                                value={email}
+                                                onChange={(e) => setEmail(e.target.value)}
+                                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                                                placeholder="you@example.com"
+                                                required={isSignUp}
+                                            />
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                                    <input
+                                        type="password"
+                                        value={password}
+                                        onChange={(e) => setPassword(e.target.value)}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                                        placeholder="Enter your password"
+                                        required
+                                    />
+                                </div>
+
+                                <Button type="submit" loading={loading} className="w-full">
+                                    {isSignUp ? 'Sign Up' : 'Sign In'}
+                                </Button>
+                            </form>
+
+                            <div className="mt-6 text-center">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsSignUp(!isSignUp)}
+                                    className="text-blue-600 hover:text-blue-500 text-sm font-medium"
+                                >
+                                    {isSignUp 
+                                        ? 'Already have an account? Sign in' 
+                                        : "Don't have an account? Sign up"}
+                                </button>
+                            </div>
+                        </Card>
+                    </div>
+                </div>
+            );
+        };
+
+        // Render the app
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>

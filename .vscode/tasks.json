@@ -1,0 +1,23 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Build vacafy-web",
+			"type": "shell",
+			"command": "npm run build --silent --workspaces=false --prefix vacafy-web",
+			"problemMatcher": [
+				"$eslint-stylish"
+			],
+			"group": "build"
+		},
+		{
+			"label": "Rebuild vacafy-web after AI UX tweaks",
+			"type": "shell",
+			"command": "npm run build --silent --workspaces=false --prefix vacafy-web",
+			"problemMatcher": [
+				"$eslint-stylish"
+			],
+			"group": "build"
+		}
+	]
+}

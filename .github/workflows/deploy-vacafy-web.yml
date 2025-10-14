@@ -1,0 +1,45 @@
+name: Deploy vacafy-web to Vercel
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'vacafy-web/**'
+      - '.github/workflows/deploy-vacafy-web.yml'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vacafy-web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: npm
+          cache-dependency-path: vacafy-web/package-lock.json
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Deploy to Vercel
+        uses: vercel/action@v3
+        with:
+          # Uses existing build output from dist/
+          working-directory: vacafy-web
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+          prod: true
+          prebuilt: true
+        env:
+          # Vercel Project Environment Variables should include BACKEND_URL
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

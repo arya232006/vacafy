@@ -1,0 +1,13 @@
+{
+  "id": "f5e9d877c46c",
+  "workspace": "/data/workspaces/arya232006/vacafy",
+  "ops": [
+    {
+      "kind": "create",
+      "path": "xyzy.md",
+      "before_blob_path": null,
+      "after_preview": "Agentrix",
+      "ts": 1779986396640
+    }
+  ]
+}

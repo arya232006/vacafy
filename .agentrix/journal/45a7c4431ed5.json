@@ -1,0 +1,20 @@
+{
+  "id": "45a7c4431ed5",
+  "workspace": "/data/workspaces/arya232006/vacafy",
+  "ops": [
+    {
+      "kind": "create",
+      "path": "src/screens/LandingPage.tsx",
+      "before_blob_path": null,
+      "after_preview": "import React from 'react';\nimport { View, Text, StyleSheet, Button } from 'react-native';\nimport { useNavigation } from '@react-navigation/native';\n\nconst Landi",
+      "ts": 1780039569486
+    },
+    {
+      "kind": "edit",
+      "path": "App.tsx",
+      "before_blob_path": "/data/workspaces/arya232006/vacafy/.agentrix/journal/45a7c4431ed5/blobs/e01e786c9ae5461d9c9a721c916239f9-App.tsx",
+      "after_preview": "<Stack.Screen name=\"Landing\" component={LandingPage} />\n      <Stack.Screen name=\"Auth\" component={PremiumAuthScreen} />",
+      "ts": 1780039573307
+    }
+  ]
+}

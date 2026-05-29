@@ -32,6 +32,7 @@ const Stack = createNativeStackNavigator();
 function AuthStack() {
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="Landing" component={LandingPage} />
       <Stack.Screen name="Auth" component={PremiumAuthScreen} />
     </Stack.Navigator>
   );
